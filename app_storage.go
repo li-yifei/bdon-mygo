@@ -107,6 +107,14 @@ func migrateLegacyStorage(dest string, candidates []string) (string, error) {
 			os.RemoveAll(stage)
 			return "", fmt.Errorf("migrating legacy storage %s: %w", src, err)
 		}
+		// A candidate can contain only discarded event-pull stages or symlinks.
+		// Check the actual copy before it can mask a later directory with saves.
+		if empty, err := dirIsEmpty(stage); err != nil || empty {
+			if cleanupErr := os.RemoveAll(stage); err != nil || cleanupErr != nil {
+				return "", errors.Join(err, cleanupErr)
+			}
+			continue
+		}
 		if err := os.Chmod(stage, 0o700); err != nil {
 			os.RemoveAll(stage)
 			return "", err

@@ -129,3 +129,35 @@ func TestMigrateLegacyStorageMissingDestination(t *testing.T) {
 		t.Fatalf("no legacy = %q, %v", from, err)
 	}
 }
+
+func TestMigrateLegacyStorageSkipsDiscardedStagingData(t *testing.T) {
+	root := t.TempDir()
+	first := filepath.Join(root, "newer")
+	second := filepath.Join(root, "older")
+	dest := filepath.Join(root, "current")
+	stale := filepath.Join(first, ".event-pull-incomplete")
+	for _, dir := range []string{stale, second} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{
+		filepath.Join(stale, "partial"),
+		filepath.Join(first, "window-state.json"),
+		filepath.Join(second, "save"),
+	} {
+		if err := os.WriteFile(path, []byte("data"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	from, err := migrateLegacyStorage(dest, []string{first, second})
+	if err != nil || from != second {
+		t.Fatalf("migrated from %q, want %q: %v", from, second, err)
+	}
+	if !isFile(filepath.Join(dest, "save")) || !isFile(filepath.Join(stale, "partial")) {
+		t.Fatal("expected a migrated save and an untouched legacy directory")
+	}
+	if leftovers, _ := filepath.Glob(filepath.Join(root, ".current.migrating-*")); len(leftovers) != 0 {
+		t.Fatalf("staging left behind: %q", leftovers)
+	}
+}
